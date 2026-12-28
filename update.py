@@ -110,15 +110,18 @@ def settle(d, hol):
     return d == w
 def tick(p): return .01 if p < 10 else .05 if p < 50 else .1 if p < 100 else .5 if p < 500 else 1 if p < 1000 else 5
 
+def ready(hist, ymd):
+    """當天股價齊、前 4 天全部齊，才能算名單"""
+    ds = sorted(k for k in hist if k <= ymd)[-5:]; P = {'價_市', '價_櫃'}
+    return len(ds) == 5 and P <= set(hist[ymd]['ok']) and all(P | {'股期'} <= set(hist[d]['ok']) for d in ds[:-1])
 def pick(hist, ymd):
     """回傳 (符合六條的股票, 每關剩餘檔數)。資料未公布的條件值為 None＝待公布。"""
     ds = sorted(k for k in hist if k <= ymd)[-5:]; T = hist[ymd]; n = [0] * 7; L = []
-    bad = [d for d in ds if not {'價_市', '價_櫃', '股期'} <= set(hist[d]['ok'])]
-    if len(ds) < 5 or bad: raise SystemExit(f'近 5 日資料不齊，不產生名單：{ds} 缺 {bad}')
+    nof = '股期' not in T['ok']   # 當天股期量隔天早上才公布：先用前 4 天的量代替
     for c, x in T['s'].items():
         if any(x.get(k) is None for k in 'ohlcv') or x['c'] < 10 or x['v'] <= 0: continue
-        fv = [(hist[d]['f'].get(c) or [0])[0] for d in ds]
-        if fv[-1] < 100 or sum(fv) / 5 < 100: continue
+        fv = [(hist[d]['f'].get(c) or [0])[0] for d in (ds[:-1] if nof else ds)]
+        if sum(fv) / len(fv) < 100 or not nof and fv[-1] < 100: continue
         r5 = 1.
         for d in ds: r5 *= (hist[d]['s'].get(c) or {}).get('r') or 1.
         a = (x['c'] / x['o'] - 1) * 100; pos = (x['c'] - x['l']) / (x['h'] - x['l']) if x['h'] > x['l'] else 0; tk = tick(x['c']) / x['c'] * 100; dr = None if x.get('d') is None else x['d'] / x['v'] * 100
@@ -129,7 +132,7 @@ def pick(hist, ymd):
         for i, k in enumerate(cond):
             if not k: break
             n[i] += 1
-        else: L.append(dict(代號=c, 名稱=x['n'], 收盤=x['c'], 盤中漲幅=round(a, 2), 五日漲幅=round((r5 - 1) * 100, 1), 收盤位置=round(pos, 2), 當沖比=None if dr is None else round(dr, 1), 投信張=None if tr is None else round(tr / 1000), 一檔=round(tk, 3), 股期量=int(fv[-1]), 五日均量=int(sum(fv) / 5), _a=a))
+        else: L.append(dict(代號=c, 名稱=x['n'], 收盤=x['c'], 盤中漲幅=round(a, 2), 五日漲幅=round((r5 - 1) * 100, 1), 收盤位置=round(pos, 2), 當沖比=None if dr is None else round(dr, 1), 投信張=None if tr is None else round(tr / 1000), 一檔=round(tk, 3), 股期量=None if nof else int(fv[-1]), 五日均量=int(sum(fv) / len(fv)), _a=a))
     L.sort(key=lambda z: -z.pop('_a')); return L, n
 
 def settle_results(rec, hist):
@@ -169,15 +172,13 @@ def main():
             if fetch(y, day, codes, hol): hist[y] = day; print(y, '已有', day['ok'])
             else:
                 print(y, '沒有收盤資料'); (y < today.strftime('%Y%m%d') or now.hour >= 18) and day.get('無資料') and closed.add(y)
-    full = [k for k in hist if k <= today.strftime('%Y%m%d') and {'價_市', '價_櫃', '股期'} <= set(hist[k]['ok'])]
-    late = [k for k in hist if k <= today.strftime('%Y%m%d') and k not in full]
-    if late: print('這幾天的股價或股期還沒齊，先用前一個完整的交易日', late)
-    if not full: raise SystemExit('沒有任何完整的交易日資料')
+    full = [k for k in hist if k <= today.strftime('%Y%m%d') and ready(hist, k)]
+    if not full: raise SystemExit(f"沒有任何一天的資料足夠算名單：{ {k: v['ok'] for k, v in hist.items()} }")
     ymd = max(full); miss = [p for p in PARTS if p not in hist[ymd]['ok']]; T = dt.datetime.strptime(ymd, '%Y%m%d').date(); nd = next_day(T, hol)
     while nd.strftime('%Y%m%d') in closed: nd = next_day(nd, hol)   # 臨時休市（例如颱風）：往後順延
     L, n = pick(hist, ymd); st = settle(nd, hol); state = '休息' if st else '暫定' if miss else '確定'
     if state:
-        cur = {'資料日': T.isoformat(), '交易日': nd.isoformat(), '狀態': state, '缺': sorted({p[:2] for p in miss}), '名單': [] if st else [dict(z) for z in L[:5]], '候補': [] if st else L[5:], '關卡': n, '結算日': st}
+        cur = {'資料日': T.isoformat(), '交易日': nd.isoformat(), '狀態': state, '缺': sorted({'股期量' if p == '股期' else p[:2] for p in miss}), '名單': [] if st else [dict(z) for z in L[:5]], '候補': [] if st else L[5:], '關卡': n, '結算日': st}
         out['目前'] = cur; rec = [r for r in out['紀錄'] if r['交易日'] != cur['交易日']]
         if state == '確定': rec.append({'資料日': cur['資料日'], '交易日': cur['交易日'], '名單': [dict(z) for z in L[:5]]})
         out['紀錄'] = sorted(rec, key=lambda r: r['交易日'])
