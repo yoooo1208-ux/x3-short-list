@@ -1,0 +1,187 @@
+# -*- coding: utf-8 -*-
+"""X3 明日放空名單。只用證交所、櫃買中心、期交所公開資料，不需要金鑰。
+python update.py            更新今天
+python update.py 20261223   以指定日當「今天」重算（測試用，不寫檔）"""
+import sys, os, re, io, json, time, datetime as dt
+import requests
+from concurrent.futures import ThreadPoolExecutor
+H = os.path.dirname(os.path.abspath(__file__)); HIST = os.path.join(H, 'data', 'hist.json'); OUT = os.path.join(H, 'data', 'x3.json')
+TW = dt.timezone(dt.timedelta(hours=8)); S = requests.Session(); S.headers['User-Agent'] = 'Mozilla/5.0'
+PARTS = ('價_市', '價_櫃', '投信_市', '投信_櫃', '當沖_市', '當沖_櫃', '股期')
+
+def get(url, **k):
+    for i in range(3):
+        try:
+            time.sleep(1.5); r = S.post(url, timeout=40, **k) if 'data' in k else S.get(url, timeout=40); r.raise_for_status(); return r
+        except requests.RequestException as e: err = e; time.sleep(5 * (i + 1))
+    print('連線失敗', url.split('?')[0], type(err).__name__); return None
+def js(url):
+    r = get(url)
+    try: return r.json() if r is not None else {}
+    except ValueError: return {}
+def num(s):
+    try: return float(re.sub(r'<[^>]+>|,|\s|\+', '', str(s)))
+    except ValueError: return None
+def table(j, ymd, n):
+    """只收日期相符、筆數夠多的表"""
+    if str(j.get('date', '')).replace('/', '') not in (ymd, ''): return []
+    for t in j.get('tables') or [j]:
+        if len(t.get('data') or []) >= n and re.search('代號', ''.join(t.get('fields') or [])): return t['data']
+    return []
+
+def exref(ymd):
+    """當天除權息參考價"""
+    s = f'{ymd[:4]}/{ymd[4:6]}/{ymd[6:]}'; o = {}
+    for u in (f'https://www.twse.com.tw/rwd/zh/exRight/TWT49U?startDate={ymd}&endDate={ymd}&response=json', f'https://www.tpex.org.tw/www/zh-tw/bulletin/exDailyQ?startDate={s}&endDate={s}&response=json'):
+        j = js(u)
+        for t in j.get('tables') or [j]:
+            for r in t.get('data') or []: o[r[1].strip()] = (num(r[3]), num(r[4]))
+    return o
+
+def fetch(ymd, day, codes, hol):
+    """day：{'ok': [...], 's': {代號: {n,o,h,l,c,v,r,t,d}}, 'f': {代號: [量,開,高,低,收]}}；只補還缺的部分"""
+    s = f'{ymd[:4]}/{ymd[4:6]}/{ymd[6:]}'; q = day['s']; ok = set(day['ok']); stl = settle(dt.datetime.strptime(ymd, '%Y%m%d').date(), hol)
+    def put(code, **k):
+        if code in codes: q.setdefault(code, {}).update(k)
+    if '價_市' not in ok:
+        d = table(js(f'https://www.twse.com.tw/rwd/zh/afterTrading/MI_INDEX?date={ymd}&type=ALLBUT0999&response=json'), ymd, 800)
+        if not d: return False
+        ex = exref(ymd)
+        for r in d:
+            c, cl = r[0].strip(), num(r[8]); sg = re.sub('<[^>]+>', '', r[9]).strip(); ch = num(r[10]); prev = None
+            if cl is None: continue
+            if c in ex and ex[c][1]: prev = ex[c][1]
+            elif sg in ('+', '-', '') and ch is not None: prev = cl - ch * (-1 if sg == '-' else 1)
+            put(c, n=r[1].strip(), o=num(r[5]), h=num(r[6]), l=num(r[7]), c=cl, v=num(r[2]), r=cl / prev if prev else None)
+        ok.add('價_市'); day['ex'] = {k: v for k, v in ex.items() if k in codes}
+    def tpex():
+        if '價_櫃' not in ok:
+            d = table(js(f'https://www.tpex.org.tw/www/zh-tw/afterTrading/otc?date={s}&type=EW&response=json'), ymd, 500)
+            for r in d:
+                c, cl, ch = r[0].strip(), num(r[2]), num(r[3]); e = day.get('ex', {}).get(c)
+                if cl is None: continue
+                prev = e[1] if e and e[1] else cl - ch if ch is not None else None; put(c, n=r[1].strip(), o=num(r[4]), h=num(r[5]), l=num(r[6]), c=cl, v=num(r[7]), r=cl / prev if prev else None)
+            if d: ok.add('價_櫃')
+    def rest(m):
+        for k, u, i, n in (('投信_市', f'https://www.twse.com.tw/rwd/zh/fund/T86?date={ymd}&selectType=ALLBUT0999&response=json', 10, 500), ('投信_櫃', f'https://www.tpex.org.tw/www/zh-tw/insti/dailyTrade?type=Daily&sect=EW&date={s}&response=json', 13, 300)):
+            if k[-1] == m and k not in ok:
+                d = table(js(u), ymd, n)
+                for r in d: put(r[0].strip(), t=num(r[i]))
+                if d: ok.add(k)
+        for k, u in (('當沖_市', f'https://www.twse.com.tw/rwd/zh/dayTrading/TWTB4U?date={ymd}&selectType=All&response=json'), ('當沖_櫃', f'https://www.tpex.org.tw/www/zh-tw/intraday/stat?date={s}&type=Daily&response=json')):
+            if k[-1] == m and k not in ok:
+                d = [r for r in table(js(u), ymd, 300) if len(r) >= 6]
+                if sum(num(r[3]) or 0 for r in d) > 0:
+                    for r in d: put(r[0].strip(), d=num(r[3]))
+                    ok.add(k)
+    def taifex():
+        if '股期' not in ok:
+            r = get('https://www.taifex.com.tw/cht/3/futDataDown', data=dict(down_type='1', commodity_id='all', queryStartDate=s, queryEndDate=s)); F = {}
+            for l in (r.content.decode('cp950', 'ignore').splitlines()[1:] if r is not None else []):
+                x = l.split(',')
+                if len(x) < 18 or x[0].replace('/', '') != ymd or x[17].strip() != '一般' or not re.fullmatch(r'\d{6}', x[2].strip()): continue
+                if stl and x[2].strip() == ymd[:6]: continue   # 結算日看次月契約
+                if x[1] not in F or x[2].strip() < F[x[1]][0]: F[x[1]] = [x[2].strip(), num(x[9]) or 0, num(x[3]), num(x[4]), num(x[5]), num(x[6])]
+            if F.get('TX') and F['TX'][1] > 1000: day['f'] = {c: F[k][1:] for c, k in codes.items() if k in F}; ok.add('股期')
+    with ThreadPoolExecutor(3) as ex_: [f.result() for f in (ex_.submit(lambda: (tpex(), rest('櫃'))), ex_.submit(rest, '市'), ex_.submit(taifex))]   # 同一網站依序，不同網站同時
+    day['ok'] = [p for p in PARTS if p in ok]; return True
+
+def stock_futures():
+    """{證券代號: 契約代碼}，只收標準型 2,000 股"""
+    r = get('https://www.taifex.com.tw/cht/2/stockLists'); o = {}
+    if r is None: return o
+    for tr in re.findall(r'<tr[^>]*>(.*?)</tr>', r.content.decode('utf8', 'ignore'), re.S):
+        x = [re.sub(r'<[^>]+>|\s|&nbsp;', '', t) for t in re.findall(r'<td[^>]*>(.*?)</td>', tr, re.S)]
+        if len(x) >= 12 and re.fullmatch(r'[A-Z]{2}', x[0]) and re.fullmatch(r'\d{4}', x[2]) and x[4] and x[11].replace(',', '') == '2000': o[x[2]] = x[0] + 'F'
+    return o
+def holidays():
+    y = dt.datetime.now(TW).year; d = [r for i in (y, y + 1) for r in js(f'https://www.twse.com.tw/rwd/zh/holidaySchedule/holidaySchedule?date={i}&response=json').get('data') or []]
+    if not any(r[0][:4] == str(y) for r in d): raise SystemExit('抓不到今年的假日表')
+    return {r[0] for r in d if not re.search('開始交易|最後交易', r[1])}
+def next_day(d, hol):
+    d += dt.timedelta(1)
+    while d.weekday() > 4 or d.isoformat() in hol: d += dt.timedelta(1)
+    return d
+def settle(d, hol):
+    """d 是否為該月結算日（第三個星期三，遇假日順延）"""
+    f = d.replace(day=1); w = f + dt.timedelta((2 - f.weekday()) % 7 + 14)
+    while w.isoformat() in hol: w = next_day(w, hol)
+    return d == w
+def tick(p): return .01 if p < 10 else .05 if p < 50 else .1 if p < 100 else .5 if p < 500 else 1 if p < 1000 else 5
+
+def pick(hist, ymd):
+    """回傳 (符合六條的股票, 每關剩餘檔數)。資料未公布的條件值為 None＝待公布。"""
+    ds = sorted(k for k in hist if k <= ymd)[-5:]; T = hist[ymd]; n = [0] * 7; L = []
+    bad = [d for d in ds if not {'價_市', '價_櫃', '股期'} <= set(hist[d]['ok'])]
+    if len(ds) < 5 or bad: raise SystemExit(f'近 5 日資料不齊，不產生名單：{ds} 缺 {bad}')
+    for c, x in T['s'].items():
+        if any(x.get(k) is None for k in 'ohlcv') or x['c'] < 10 or x['v'] <= 0: continue
+        fv = [(hist[d]['f'].get(c) or [0])[0] for d in ds]
+        if fv[-1] < 100 or sum(fv) / 5 < 100: continue
+        r5 = 1.
+        for d in ds: r5 *= (hist[d]['s'].get(c) or {}).get('r') or 1.
+        a = (x['c'] / x['o'] - 1) * 100; pos = (x['c'] - x['l']) / (x['h'] - x['l']) if x['h'] > x['l'] else 0; tk = tick(x['c']) / x['c'] * 100; dr = None if x.get('d') is None else x['d'] / x['v'] * 100
+        tr = x.get('t')
+        if tr is None and all(p in T['ok'] for p in ('投信_市', '投信_櫃')): tr = 0   # 名單沒列＝沒有法人買賣
+        if dr is None and all(p in T['ok'] for p in ('當沖_市', '當沖_櫃')): dr = 0
+        cond = [True, a >= 1, r5 >= 1 - 1e-9, tk <= .2 + 1e-9, tr is None or tr <= 0, dr is None or dr >= 30, pos >= .7]
+        for i, k in enumerate(cond):
+            if not k: break
+            n[i] += 1
+        else: L.append(dict(代號=c, 名稱=x['n'], 收盤=x['c'], 盤中漲幅=round(a, 2), 五日漲幅=round((r5 - 1) * 100, 1), 收盤位置=round(pos, 2), 當沖比=None if dr is None else round(dr, 1), 投信張=None if tr is None else round(tr / 1000), 一檔=round(tk, 3), 股期量=int(fv[-1]), 五日均量=int(sum(fv) / 5), _a=a))
+    L.sort(key=lambda z: -z.pop('_a')); return L, n
+
+def settle_results(rec, hist):
+    """補上已經過完的名單結果：08:45 開→13:45 收；收盤鎖漲停則用隔天開盤。"""
+    ds = sorted(hist)
+    for r in rec:
+        d = r['交易日'].replace('-', '')
+        if d not in hist or '股期' not in hist[d]['ok']: continue
+        for s in r['名單']:
+            if s.get('結果') is not None or s.get('備註') == '開盤跌停，不進場': continue
+            f = hist[d]['f'].get(s['代號'])
+            if not f or not f[1] or not f[4]: s['備註'] = '沒有成交'; continue
+            o, c = f[1], f[4]; ref = s['收盤']; e = (hist[d].get('ex') or {}).get(s['代號'])
+            if e and e[1]: ref = e[1]
+            if o / ref - 1 <= -.095: s['備註'] = '開盤跌停，不進場'; continue
+            if c >= f[2] and c / ref - 1 >= .09:
+                nx = [k for k in ds if k > d and '股期' in hist[k]['ok']]; g = nx and hist[nx[0]]['f'].get(s['代號'])
+                if not g or not g[1]: s['備註'] = '鎖漲停，待隔日回補'; continue
+                c = g[1]; s['備註'] = '鎖漲停，隔日開盤回補'
+            s['進'], s['出'] = o, c; s['結果'] = round((1 - c / o) * 100 - .004 - 40 / (o * 2000) * 100 - tick(o) / o * 100, 2)
+        v = [s['結果'] for s in r['名單'] if s.get('結果') is not None]; r['平均'] = round(sum(v) / len(v), 2) if v else None
+
+def main():
+    test = sys.argv[1] if len(sys.argv) > 1 else None; now = dt.datetime.now(TW); today = dt.datetime.strptime(test, '%Y%m%d').date() if test else now.date()
+    hp = os.path.join(H, 'data', 'hist_test.json') if test else HIST; hist = json.load(open(hp, encoding='utf-8')) if os.path.exists(hp) else {}; out = json.load(open(OUT, encoding='utf-8')) if os.path.exists(OUT) else {'紀錄': []}
+    if not test and out.get('目前', {}).get('資料日') == today.isoformat() and out['目前']['狀態'] in ('確定', '休息'): print('今天已更新完成'); return
+    hol, codes = holidays(), stock_futures()
+    if len(codes) < 100: raise SystemExit('抓不到股期標的清單')
+    d, need = today, []
+    while len(need) < 6:
+        if d.weekday() < 5 and d.isoformat() not in hol: need.append(d.strftime('%Y%m%d'))
+        d -= dt.timedelta(1)
+        if (today - d).days > 25: break
+    for y in sorted(need):
+        day = hist.get(y) or {'ok': [], 's': {}, 'f': {}}
+        if len(day['ok']) < len(PARTS):
+            if fetch(y, day, codes, hol): hist[y] = day; print(y, '已有', day['ok'])
+            else: print(y, '沒有收盤資料')
+    ymd = max((k for k in hist if k <= today.strftime('%Y%m%d')), default=None)
+    if not ymd: raise SystemExit('沒有任何資料')
+    miss = [p for p in PARTS if p not in hist[ymd]['ok']]; T = dt.datetime.strptime(ymd, '%Y%m%d').date(); nd = next_day(T, hol)
+    while not test and (nd < today or nd == today and now.hour >= 14): nd = next_day(nd, hol)   # 臨時休市：往後順延
+    L, n = pick(hist, ymd); st = settle(nd, hol)
+    if any(p.startswith('價') or p == '股期' for p in miss): print('股價或股期還沒齊，保留舊名單', miss); state = None
+    else: state = '休息' if st else '暫定' if miss else '確定'
+    if state:
+        cur = {'資料日': T.isoformat(), '交易日': nd.isoformat(), '狀態': state, '缺': sorted({p[:2] for p in miss}), '名單': [] if st else [dict(z) for z in L[:5]], '候補': [] if st else L[5:], '關卡': n, '結算日': st}
+        out['目前'] = cur; rec = [r for r in out['紀錄'] if r['交易日'] != cur['交易日']]
+        if state == '確定': rec.append({'資料日': cur['資料日'], '交易日': cur['交易日'], '名單': [dict(z) for z in L[:5]]})
+        out['紀錄'] = sorted(rec, key=lambda r: r['交易日'])
+    settle_results(out['紀錄'], hist); out['更新'] = now.strftime('%Y-%m-%d %H:%M')
+    print('資料日', ymd, '交易日', nd, '狀態', state, '缺', miss, '關卡', n); [print('  ', z) for z in L]
+    if test: json.dump(hist, open(os.path.join(H, 'data', 'hist_test.json'), 'w', encoding='utf-8'), ensure_ascii=False); return
+    hist = {k: hist[k] for k in sorted(hist)[-12:]}
+    json.dump(hist, open(HIST, 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':')); json.dump(out, open(OUT, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
+if __name__ == '__main__': main()

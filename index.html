@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>X3 明日放空名單</title>
+<style>
+:root{--bg:#f7f7f4;--card:#fff;--ink:#14140f;--sub:#5b5a55;--line:#dfded7;--key:#1f5fae;--win:#b3261e;--loss:#18713f;--warn:#8a5300;--warnbg:#fff4dd}
+@media(prefers-color-scheme:dark){:root{--bg:#141412;--card:#1e1e1b;--ink:#f1f0ea;--sub:#aeada5;--line:#36352f;--key:#8ab8f2;--win:#ff8d84;--loss:#6fce98;--warn:#f3c36b;--warnbg:#33290f}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.7 "Noto Sans TC","Microsoft JhengHei",system-ui,sans-serif}
+main{max-width:920px;margin:0 auto;padding:28px 16px 64px}h1{font-size:1.75rem;line-height:1.3;margin:0}h2{font-size:1.25rem;margin:40px 0 10px;line-height:1.4}h3{font-size:1.05rem;margin:26px 0 8px}
+.sub{color:var(--sub);font-size:.92rem;margin:4px 0}.state{font-weight:700}.note{background:var(--warnbg);color:var(--warn);padding:10px 14px;border-radius:8px;margin:14px 0}
+.scroll{overflow-x:auto;background:var(--card);border:1px solid var(--line);border-radius:10px;margin:14px 0}table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}th,td{padding:9px 12px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}tr:last-child td{border-bottom:0}th{color:var(--sub);font-weight:500;font-size:.85rem}th:first-child,td:first-child{text-align:left}
+td b{font-size:1.05rem}.win{color:var(--win)}.loss{color:var(--loss)}.empty{padding:26px 16px;text-align:center;color:var(--sub)}
+.report{border-top:2px solid var(--line);margin-top:48px;padding-top:8px}.report table{background:var(--card);border:1px solid var(--line);margin:12px 0}.report td,.report th{white-space:normal;text-align:left}.report .scroll table{border:0;margin:0}.report img{max-width:100%;height:auto;border-radius:8px}.report h1{font-size:1.45rem;margin-top:20px}a{color:var(--key)}
+footer{color:var(--sub);font-size:.85rem;margin-top:44px;border-top:1px solid var(--line);padding-top:14px}
+</style></head><body><main>
+<h1 id="title">X3 明日放空名單</h1><p class="sub" id="meta">讀取中…</p><div id="warn"></div>
+<div class="scroll" id="list"></div><p class="sub" id="flow"></p>
+<p class="sub">做法：08:45 股期開盤放空，13:45 收盤前回補。開盤跌停不進場；鎖漲停補不到，隔天開盤補。紅色為賺、綠色為賠。</p>
+<div id="extra"></div>
+<h2>過去名單與結果</h2><p class="sub">從網站上線起自動累積，報酬已扣手續費、期交稅與一檔滑價。</p><div class="scroll" id="hist"></div>
+<section class="report"><h1>X3 條列版：空「昨天被追高、法人沒買」的熱門股</h1>
+<p><strong>一句話：</strong> 前一晚選出昨天盤中大漲、很多人當沖、投信卻沒買的股票，隔天 08:45 空它的股票期貨，13:45 回補。</p>
+<p><strong>結論：通過全部標準。</strong> 全期間每個進場日平均 +0.49%、t 6.22，九年每年都賺，反詐投資王樣本外也通過。最近（2026-08-10 起）65 個進場日平均 +0.74%，沒有變弱。</p>
+<h2>選股條件（前一晚就能算完，六條全部要符合）</h2>
+<p>以下「昨天」指前一個交易日，都用<strong>現股日盤</strong>資料。</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>#</th>
+<th>條件</th>
+<th>算法</th>
+<th>門檻</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>昨天盤中有漲</td>
+<td>昨收 ÷ 昨開 − 1</td>
+<td><strong>≥ 1%</strong></td>
+</tr>
+<tr>
+<td>2</td>
+<td>近 5 日沒跌</td>
+<td>昨收 ÷ 5 個交易日前收盤 − 1（還原股價）</td>
+<td><strong>≥ 0%</strong></td>
+</tr>
+<tr>
+<td>3</td>
+<td>收在高檔</td>
+<td>（昨收 − 昨低）÷（昨高 − 昨低）</td>
+<td><strong>≥ 0.7</strong></td>
+</tr>
+<tr>
+<td>4</td>
+<td>當沖的人多</td>
+<td>昨天當沖成交股數 ÷ 總成交股數</td>
+<td><strong>≥ 30%</strong></td>
+</tr>
+<tr>
+<td>5</td>
+<td>投信沒有買</td>
+<td>昨天投信買賣超</td>
+<td><strong>≤ 0</strong>（0 或賣超）</td>
+</tr>
+<tr>
+<td>6</td>
+<td>跳動成本低</td>
+<td>一檔 ÷ 昨收</td>
+<td><strong>≤ 0.2%</strong></td>
+</tr>
+</tbody>
+</table></div>
+<p>第 6 條換算成股價，只做這些價位：<strong>25～100 元、250～1,000 元、2,500 元以上</strong>。</p>
+<p><strong>先決條件（股票池）</strong></p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>項目</th>
+<th>條件</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>流動性</td>
+<td>該股期<strong>前一天</strong>成交量 ≥100 口，而且<strong>前 5 日平均</strong> ≥100 口</td>
+</tr>
+<tr>
+<td>契約</td>
+<td>一般股票期貨（1 口＝2,000 股），近月</td>
+</tr>
+<tr>
+<td>股價</td>
+<td>現股昨收 ≥10 元</td>
+</tr>
+<tr>
+<td>不做的日子</td>
+<td>股期結算日（每月第三個星期三）</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>排序：</strong> 符合的股票依第 1 條「昨天盤中漲幅」由大到小，<strong>取前 5 檔</strong>。不足 5 檔就做幾檔，沒有就休息。</p>
+<h3>每一關大約剩幾檔（2025～2026 年平均每天）</h3>
+<p>125 檔股期 → 盤中漲 ≥1% 剩 36 → 5 日沒跌剩 25 → 跳動成本剩 15 → 投信沒買剩 8 → 當沖比剩 5 → 收高檔剩 <strong>3</strong></p>
+<h2>進出場規則</h2>
+<ol>
+<li><strong>進場：</strong> 08:45 股期開盤放空。開盤就跌停的不做。</li>
+<li><strong>出場：</strong> 13:45 收盤前回補。</li>
+<li><strong>鎖漲停補不到：</strong> 隔天開盤補。</li>
+<li><strong>停損：</strong> 沒有。回測沒有測過停損，加了之後績效會不同。</li>
+<li><strong>資金：</strong> 每檔投入相同金額。
+- 成本：來回手續費 40 元＋期交稅 0.004%＋滑價一檔。壓力測試改成滑價兩檔。</li>
+</ol>
+<h2>實際例子：2026-12-22 進場（用 12-21 資料選股）</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>股票</th>
+<th>盤中漲幅</th>
+<th>5 日漲幅</th>
+<th>收盤位置</th>
+<th>當沖比</th>
+<th>投信</th>
+<th>一檔</th>
+<th>結果</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>5425</td>
+<td>6.25%</td>
+<td>+17.6%</td>
+<td>0.85</td>
+<td>40.5%</td>
+<td>0</td>
+<td>0.14%</td>
+<td>+1.38%</td>
+</tr>
+<tr>
+<td>2481</td>
+<td>4.52%</td>
+<td>+11.6%</td>
+<td>0.81</td>
+<td>49.2%</td>
+<td>0</td>
+<td>0.11%</td>
+<td>+1.93%</td>
+</tr>
+<tr>
+<td>3673</td>
+<td>4.38%</td>
+<td>+12.4%</td>
+<td>0.91</td>
+<td>32.7%</td>
+<td>0</td>
+<td>0.18%</td>
+<td>−2.80%</td>
+</tr>
+<tr>
+<td>2454</td>
+<td>4.36%</td>
+<td>+11.0%</td>
+<td>0.85</td>
+<td>42.2%</td>
+<td>賣超 90 張</td>
+<td>0.13%</td>
+<td>+1.57%</td>
+</tr>
+<tr>
+<td>2404</td>
+<td>3.95%</td>
+<td>+12.1%</td>
+<td>0.92</td>
+<td>48.5%</td>
+<td>賣超 58 張</td>
+<td>0.11%</td>
+<td>+1.47%</td>
+</tr>
+</tbody>
+</table></div>
+<p>（表格來自回測。回測當時漏收了 2485 兆赫的股期，網站的每日名單有補上，所以同一天的名單可能差一檔。）</p>
+<p>隔天 12-23 有一筆失敗的例子：5388 前 5 日已漲 29%，放空後續漲，虧 −7.77%。</p>
+<h2>績效</h2>
+<p><img alt="X3R 損益圖" src="X3R.png" /></p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>期間</th>
+<th>進場天數</th>
+<th>筆數</th>
+<th>平均報酬</th>
+<th>t 值</th>
+<th>多滑一檔／高成本</th>
+<th>每筆勝率</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A 2018～2021（選參數）</td>
+<td>562</td>
+<td>1046</td>
+<td>+0.59%</td>
+<td>4.89</td>
+<td>+0.44%</td>
+<td>62.2%</td>
+</tr>
+<tr>
+<td>B 2022～2024（驗證）</td>
+<td>462</td>
+<td>1036</td>
+<td>+0.37%</td>
+<td>3.05</td>
+<td>+0.22%</td>
+<td>58.3%</td>
+</tr>
+<tr>
+<td>C 2025～2026/12（驗證）</td>
+<td>374</td>
+<td>1151</td>
+<td>+0.50%</td>
+<td>2.78</td>
+<td>+0.35%</td>
+<td>59.0%</td>
+</tr>
+<tr>
+<td>B＋C 合併</td>
+<td>836</td>
+<td>2187</td>
+<td>+0.43%</td>
+<td>4.09</td>
+<td>+0.28%</td>
+<td>58.7%</td>
+</tr>
+<tr>
+<td><strong>全期間</strong></td>
+<td>1398</td>
+<td>3233</td>
+<td>+0.49%</td>
+<td>6.22</td>
+<td>+0.35%</td>
+<td>59.8%</td>
+</tr>
+</tbody>
+</table></div>
+<p>平均報酬已扣成本；同一天進場的股票先平均成一筆，再對天數平均。</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>年</th>
+<th>2018</th>
+<th>2019</th>
+<th>2020</th>
+<th>2021</th>
+<th>2022</th>
+<th>2023</th>
+<th>2024</th>
+<th>2025</th>
+<th>2026</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>平均報酬</td>
+<td>+0.42%</td>
+<td>+0.55%</td>
+<td>+0.87%</td>
+<td>+0.55%</td>
+<td>+0.18%</td>
+<td>+0.32%</td>
+<td>+0.57%</td>
+<td>+0.49%</td>
+<td>+0.51%</td>
+</tr>
+<tr>
+<td>進場天數</td>
+<td>143</td>
+<td>127</td>
+<td>118</td>
+<td>174</td>
+<td>135</td>
+<td>162</td>
+<td>165</td>
+<td>188</td>
+<td>186</td>
+</tr>
+</tbody>
+</table></div>
+<h2>條件怎麼選的</h2>
+<ul>
+<li>原本的 X3 是 29 個特徵的加權分數，沒辦法人工執行。這版的條件方向取自 X3，門檻只用 A 段（2018～2021）從 108 組裡選。</li>
+<li>那 108 組在 A 段<strong>全部賺錢</strong>，所以不是靠某個剛好的數字。</li>
+<li>凍結後才看 B、C。每次只改一個條件的六種變化，在 B、C 也都賺：</li>
+</ul>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>改動</th>
+<th>B</th>
+<th>C</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>照原規則</td>
+<td>+0.37%</td>
+<td>+0.50%</td>
+</tr>
+<tr>
+<td>盤中漲幅改 ≥2%</td>
+<td>+0.39%</td>
+<td>+0.50%</td>
+</tr>
+<tr>
+<td>5 日漲幅改 ≥3%</td>
+<td>+0.35%</td>
+<td>+0.50%</td>
+</tr>
+<tr>
+<td>一檔改 ≤0.15%</td>
+<td>+0.41%</td>
+<td>+0.71%</td>
+</tr>
+<tr>
+<td>不限跳動成本</td>
+<td>+0.49%</td>
+<td>+0.29%</td>
+</tr>
+<tr>
+<td>不管投信</td>
+<td><strong>+0.10%</strong></td>
+<td>+0.35%</td>
+</tr>
+<tr>
+<td>不管當沖比和收盤位置</td>
+<td>+0.22%</td>
+<td>+0.26%</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>你規劃選股時最不能拿掉的是「投信沒買」</strong>，拿掉後 B 段幾乎沒有利潤。其次是「當沖比＋收高檔」。</p>
+<h2>風險</h2>
+<ul>
+<li>賺的單平均 +2.76%，賠的單平均 -2.97%；單筆中位數 +0.76%。</li>
+<li>九成的單落在 -6.72%～+6.32% 之間。</li>
+<li>最差三筆：2026-03-02 燿華（2367）-19.4%、2026-01-21 飛宏（2457）-19.1%、2026-12-01 燿華（2367）-18.7%。</li>
+<li>最長連續 7 個進場日虧損；累計報酬從高點最多回落 35 個百分點（以每次投入相同金額計，不是帳戶回撤）。</li>
+<li>有訊號的日子，每天中位數 2 檔，最多 5 檔。</li>
+<li><strong>最大風險是鎖漲停。</strong> 空到連續漲停的股票，單筆會虧到將近 20%，而且當天補不掉。</li>
+<li><strong>量很小。</strong> 對同類股期抽查 16 筆，開盤第一分鐘成交量中位數只有 15 口，只適合 1～數口。</li>
+<li><strong>X3R 不是全新的證據。</strong> 它是從 X3 簡化來的，而 X3 的 B、C 已經看過。兩者 57% 的交易相同，擇一使用，不要當成兩個策略。</li>
+</ul></section>
+<footer>資料來源：臺灣證券交易所、證券櫃檯買賣中心、臺灣期貨交易所。這是回測研究與自動計算結果，不是投資建議。過去績效不代表未來。</footer>
+</main><script>
+const $=i=>document.getElementById(i),el=(t,x,c)=>{const e=document.createElement(t);if(x!=null)e.textContent=x;if(c)e.className=c;return e};
+const day=d=>d+'（'+'日一二三四五六'[new Date(d+'T12:00:00Z').getUTCDay()]+'）',pct=v=>(v>0?'+':v<0?'−':'')+Math.abs(v).toFixed(2)+'%';
+function table(box,head,rows){box.replaceChildren();const t=el('table'),h=el('tr');head.forEach(x=>h.append(el('th',x)));t.append(h);rows.forEach(r=>{const tr=el('tr');r.forEach(c=>{const td=el('td');td.append(c instanceof Node?c:document.createTextNode(c));tr.append(td)});t.append(tr)});box.append(t)}
+const wait=v=>v==null?'待公布':v,row=(z,i)=>{const b=el('b',z.代號+' '+z.名稱);return[b,z.收盤,'+'+z.盤中漲幅.toFixed(2)+'%','+'+z.五日漲幅+'%',z.收盤位置.toFixed(2),z.當沖比==null?'待公布':z.當沖比+'%',z.投信張==null?'待公布':z.投信張===0?'0':'賣超 '+Math.abs(z.投信張).toLocaleString()+' 張',z.一檔.toFixed(2)+'%',z.股期量.toLocaleString()]},H=['股票','收盤','盤中漲幅','5 日漲幅','收盤位置','當沖比','投信','一檔','股期量'];
+fetch('data/x3.json?t='+Date.now()).then(r=>{if(!r.ok)throw 0;return r.json()}).then(d=>{const c=d.目前,warn=m=>$('warn').append(el('p',m,'note'));
+if(!c){$('meta').textContent='還沒有資料';return}
+$('title').textContent='X3 放空名單　'+day(c.交易日);document.title='X3 放空名單 '+c.交易日;$('meta').textContent='';$('meta').append('依 '+day(c.資料日)+' 收盤資料計算，狀態：',el('span',c.狀態,'state'),'，更新時間 '+d.更新);
+const now=new Date(Date.now()+8*36e5).toISOString(),td=now.slice(0,10),hr=+now.slice(11,13);
+if(c.交易日<td||(c.交易日===td&&hr>=14))warn('這份名單的交易日已經過了，新名單還沒產生。');
+if(c.狀態==='暫定')warn('暫定名單：'+c.缺.join('、')+'資料還沒公布，目前只套用其他條件。公布後會自動更新，請等狀態變成「確定」再使用。');
+if(c.結算日)$('list').append(el('p','這天是股期結算日，依規則不做。','empty'));else if(!c.名單.length)$('list').append(el('p','沒有股票符合六個條件，這天不做。','empty'));else table($('list'),H,c.名單.map(row));
+$('flow').textContent='篩選過程：有流動性的股期 '+c.關卡[0]+' 檔 → 盤中漲 ≥1% 剩 '+c.關卡[1]+' → 5 日沒跌 '+c.關卡[2]+' → 一檔 ≤0.2% '+c.關卡[3]+' → 投信沒買 '+c.關卡[4]+' → 當沖比 ≥30% '+c.關卡[5]+' → 收在高檔 '+c.關卡[6]+'，取前 5。';
+if(c.候補.length){$('extra').append(el('h3','也符合條件，但排在第 5 名之後（不做）'));const b=el('div',null,'scroll');$('extra').append(b);table(b,H,c.候補.map(row))}
+const R=d.紀錄.filter(r=>r.交易日<c.交易日||r.名單.some(z=>z.結果!=null)).slice().reverse();if(!R.length)$('hist').append(el('p','還沒有完成的交易日。','empty'));else table($('hist'),['交易日','股票','進場','出場','結果'],R.flatMap(r=>r.名單.length?r.名單.map(z=>[r.交易日,z.代號+' '+z.名稱,z.進??'—',z.出??'—',z.結果==null?(z.備註||'待結算'):el('span',pct(z.結果)+(z.備註?'（'+z.備註+'）':''),z.結果>0?'win':'loss')]):[[r.交易日,'沒有符合','—','—','—']]))
+}).catch(()=>{$('meta').textContent='名單讀取失敗，請重新整理。'})
+</script></body></html>
