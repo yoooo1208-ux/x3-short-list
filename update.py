@@ -7,6 +7,7 @@ import requests
 from concurrent.futures import ThreadPoolExecutor
 H = os.path.dirname(os.path.abspath(__file__)); HIST = os.path.join(H, 'data', 'hist.json'); OUT = os.path.join(H, 'data', 'x3.json')
 TW = dt.timezone(dt.timedelta(hours=8)); S = requests.Session(); S.headers['User-Agent'] = 'Mozilla/5.0'
+CLOUD = bool(os.environ.get('GITHUB_ACTIONS'))
 PARTS = ('價_市', '價_櫃', '投信_市', '投信_櫃', '當沖_市', '當沖_櫃', '股期')
 
 def get(url, **k):
@@ -76,24 +77,24 @@ def fetch(ymd, day, codes, hol):
                     ok.add(k)
     def taifex():
         if '股期' not in ok:
-            r = get('https://www.taifex.com.tw/cht/3/futDataDown', data=dict(down_type='1', commodity_id='all', queryStartDate=s, queryEndDate=s)); F = {}
-            for l in (r.content.decode('cp950', 'ignore').splitlines()[1:] if r is not None else []):
-                x = l.split(',')
-                if len(x) < 18 or x[0].replace('/', '') != ymd or x[17].strip() != '一般' or not re.fullmatch(r'\d{6}', x[2].strip()): continue
-                if stl and x[2].strip() == ymd[:6]: continue   # 結算日看次月契約
-                if x[1] not in F or x[2].strip() < F[x[1]][0]: F[x[1]] = [x[2].strip(), num(x[9]) or 0, num(x[3]), num(x[4]), num(x[5]), num(x[6])]
+            F = {}; rows = [(x['Contract'], x['ContractMonth(Week)'].strip(), x['Volume'], x['Open'], x['High'], x['Low'], x['Last']) for x in taifex_latest() if x['Date'] == ymd and x['TradingSession'] == '一般']
+            if not rows and not CLOUD:   # 官方 API 只有最新一天；更早的日子用網站下載（期交所網站不接受雲端主機，只在自己電腦用）
+                r = get('https://www.taifex.com.tw/cht/3/futDataDown', data=dict(down_type='1', commodity_id='all', queryStartDate=s, queryEndDate=s))
+                x_ = [l.split(',') for l in (r.content.decode('cp950', 'ignore').splitlines()[1:] if r is not None else [])]
+                rows = [(x[1], x[2].strip(), x[9], x[3], x[4], x[5], x[6]) for x in x_ if len(x) >= 18 and x[0].replace('/', '') == ymd and x[17].strip() == '一般']
+            for k, m, v, *p in rows:
+                if not re.fullmatch(r'\d{6}', m) or stl and m == ymd[:6]: continue   # 結算日看次月契約
+                if k not in F or m < F[k][0]: F[k] = [m, num(v) or 0, *map(num, p)]
             if F.get('TX') and F['TX'][1] > 1000: day['f'] = {c: F[k][1:] for c, k in codes.items() if k in F}; ok.add('股期')
     with ThreadPoolExecutor(3) as ex_: [f.result() for f in (ex_.submit(lambda: (tpex(), rest('櫃'))), ex_.submit(rest, '市'), ex_.submit(taifex))]   # 同一網站依序，不同網站同時
     day['ok'] = [p for p in PARTS if p in ok]; return True
 
+def taifex_latest(c={}):
+    if 'd' not in c: c['d'] = js('https://openapi.taifex.com.tw/v1/DailyMarketReportFut') or []; print('期交所 API 最新日', {x['Date'] for x in c['d']})
+    return c['d']
 def stock_futures():
-    """{證券代號: 契約代碼}，只收標準型 2,000 股"""
-    r = get('https://www.taifex.com.tw/cht/2/stockLists'); o = {}
-    if r is None: return o
-    for tr in re.findall(r'<tr[^>]*>(.*?)</tr>', r.content.decode('utf8', 'ignore'), re.S):
-        x = [re.sub(r'<[^>]+>|\s|&nbsp;', '', t) for t in re.findall(r'<td[^>]*>(.*?)</td>', tr, re.S)]
-        if len(x) >= 12 and re.fullmatch(r'[A-Z]{2}', x[0]) and re.fullmatch(r'\d{4}', x[2]) and x[4] and x[11].replace(',', '') == '2000': o[x[2]] = x[0] + 'F'
-    return o
+    """{證券代號: 契約代碼}，只收標準型 2,000 股。同一檔有標準型和小型時，API 沒標示，代碼在前的是標準型（2026-12-28 和期交所網站的股數欄核對 250 檔全部相符）"""
+    return {x['StockCode']: x['Contract'] for x in sorted(js('https://openapi.taifex.com.tw/v1/SSFLists') or [], key=lambda x: x['Contract'], reverse=True) if re.fullmatch(r'[A-Z]{2}F', x['Contract']) and re.fullmatch(r'[1-9]\d{3}', x['StockCode']) and '普通股' in x['Type']}
 def holidays():
     y = dt.datetime.now(TW).year; d = [r for i in (y, y + 1) for r in js(f'https://www.twse.com.tw/rwd/zh/holidaySchedule/holidaySchedule?date={i}&response=json').get('data') or []]
     if not any(r[0][:4] == str(y) for r in d): raise SystemExit('抓不到今年的假日表')
