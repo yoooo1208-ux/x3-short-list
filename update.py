@@ -44,8 +44,8 @@ def fetch(ymd, day, codes, hol):
     def put(code, **k):
         if code in codes: q.setdefault(code, {}).update(k)
     if '價_市' not in ok:
-        d = table(js(f'https://www.twse.com.tw/rwd/zh/afterTrading/MI_INDEX?date={ymd}&type=ALLBUT0999&response=json'), ymd, 800)
-        if not d: return False
+        j = js(f'https://www.twse.com.tw/rwd/zh/afterTrading/MI_INDEX?date={ymd}&type=ALLBUT0999&response=json'); d = table(j, ymd, 800)
+        if not d: day['無資料'] = bool(j.get('stat')); return False   # 網站有回應但沒有資料，和連線失敗分開
         ex = exref(ymd)
         for r in d:
             c, cl = r[0].strip(), num(r[8]); sg = re.sub('<[^>]+>', '', r[9]).strip(); ch = num(r[10]); prev = None
@@ -157,7 +157,7 @@ def main():
     if not test and out.get('目前', {}).get('資料日') == today.isoformat() and out['目前']['狀態'] in ('確定', '休息'): print('今天已更新完成'); return
     hol, codes = holidays(), stock_futures()
     if len(codes) < 100: raise SystemExit('抓不到股期標的清單')
-    d, need = today, []
+    d, need, closed = today, [], set()
     while len(need) < 6:
         if d.weekday() < 5 and d.isoformat() not in hol: need.append(d.strftime('%Y%m%d'))
         d -= dt.timedelta(1)
@@ -166,14 +166,15 @@ def main():
         day = hist.get(y) or {'ok': [], 's': {}, 'f': {}}
         if len(day['ok']) < len(PARTS):
             if fetch(y, day, codes, hol): hist[y] = day; print(y, '已有', day['ok'])
-            else: print(y, '沒有收盤資料')
-    ymd = max((k for k in hist if k <= today.strftime('%Y%m%d')), default=None)
-    if not ymd: raise SystemExit('沒有任何資料')
-    miss = [p for p in PARTS if p not in hist[ymd]['ok']]; T = dt.datetime.strptime(ymd, '%Y%m%d').date(); nd = next_day(T, hol)
-    while not test and (nd < today or nd == today and now.hour >= 14): nd = next_day(nd, hol)   # 臨時休市：往後順延
-    L, n = pick(hist, ymd); st = settle(nd, hol)
-    if any(p.startswith('價') or p == '股期' for p in miss): print('股價或股期還沒齊，保留舊名單', miss); state = None
-    else: state = '休息' if st else '暫定' if miss else '確定'
+            else:
+                print(y, '沒有收盤資料'); (y < today.strftime('%Y%m%d') or now.hour >= 18) and day.get('無資料') and closed.add(y)
+    full = [k for k in hist if k <= today.strftime('%Y%m%d') and {'價_市', '價_櫃', '股期'} <= set(hist[k]['ok'])]
+    late = [k for k in hist if k <= today.strftime('%Y%m%d') and k not in full]
+    if late: print('這幾天的股價或股期還沒齊，先用前一個完整的交易日', late)
+    if not full: raise SystemExit('沒有任何完整的交易日資料')
+    ymd = max(full); miss = [p for p in PARTS if p not in hist[ymd]['ok']]; T = dt.datetime.strptime(ymd, '%Y%m%d').date(); nd = next_day(T, hol)
+    while nd.strftime('%Y%m%d') in closed: nd = next_day(nd, hol)   # 臨時休市（例如颱風）：往後順延
+    L, n = pick(hist, ymd); st = settle(nd, hol); state = '休息' if st else '暫定' if miss else '確定'
     if state:
         cur = {'資料日': T.isoformat(), '交易日': nd.isoformat(), '狀態': state, '缺': sorted({p[:2] for p in miss}), '名單': [] if st else [dict(z) for z in L[:5]], '候補': [] if st else L[5:], '關卡': n, '結算日': st}
         out['目前'] = cur; rec = [r for r in out['紀錄'] if r['交易日'] != cur['交易日']]
