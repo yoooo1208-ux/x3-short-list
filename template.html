@@ -28,10 +28,12 @@ if(!c){$('meta').textContent='還沒有資料';return}
 $('title').textContent='X3 放空名單　'+day(c.交易日);document.title='X3 放空名單 '+c.交易日;$('meta').textContent='';$('meta').append('依 '+day(c.資料日)+' 收盤資料計算，狀態：',el('span',c.狀態,'state'),'，更新時間 '+d.更新);
 const now=new Date(Date.now()+8*36e5).toISOString(),td=now.slice(0,10),hr=+now.slice(11,13);
 if(c.交易日<td||(c.交易日===td&&hr>=14))warn('這份名單的交易日已經過了，新名單還沒產生。');
-if(c.狀態==='暫定')warn('暫定名單：'+c.缺.join('、')+'資料還沒公布'+(c.缺.includes('股期量')?'（股期量要隔天早上約 7 點才有，先用前 4 天的量代替）':'')+'。公布後會自動更新，進場前請確認狀態是「確定」。');
+if(c.狀態==='暫定')warn('暫定名單：'+c.缺.join('、')+'資料還沒公布'+(c.缺.includes('股期量')?'（即時報價暫時抓不到，先用前 4 天的量代替，最慢隔天早上約 7 點補上）':'')+'。公布後會自動更新，進場前請確認狀態是「確定」。');
+if(c.即時)$('meta').append('。股期量取自期交所即時報價，隔天早上再和官方日檔核對');
+if(d.核對&&(d.核對.價格不同.length||d.核對.量判定不同.length))warn('上次核對（'+d.核對.日+'）即時報價和官方日檔有 '+(d.核對.價格不同.length+d.核對.量判定不同.length)+' 檔不同，結果已改用官方日檔。');
 if(c.結算日)$('list').append(el('p','這天是股期結算日，依規則不做。','empty'));else if(!c.名單.length)$('list').append(el('p','沒有股票符合六個條件，這天不做。','empty'));else table($('list'),H,c.名單.map(row));
 $('flow').textContent='篩選過程：有流動性的股期 '+c.關卡[0]+' 檔 → 盤中漲 ≥1% 剩 '+c.關卡[1]+' → 5 日沒跌 '+c.關卡[2]+' → 一檔 ≤0.2% '+c.關卡[3]+' → 投信沒買 '+c.關卡[4]+' → 當沖比 ≥30% '+c.關卡[5]+' → 收在高檔 '+c.關卡[6]+'，取前 5。';
 if(c.候補.length){$('extra').append(el('h3','也符合條件，但排在第 5 名之後（不做）'));const b=el('div',null,'scroll');$('extra').append(b);table(b,H,c.候補.map(row))}
-const R=d.紀錄.filter(r=>r.交易日<c.交易日||r.名單.some(z=>z.結果!=null)).slice().reverse();if(!R.length)$('hist').append(el('p','還沒有完成的交易日。','empty'));else table($('hist'),['交易日','股票','進場','出場','結果'],R.flatMap(r=>r.名單.length?r.名單.map(z=>[r.交易日,z.代號+' '+z.名稱,z.進??'—',z.出??'—',z.結果==null?(z.備註||'待結算'):el('span',pct(z.結果)+(z.備註?'（'+z.備註+'）':''),z.結果>0?'win':'loss')]):[[r.交易日,'沒有符合','—','—','—']]))
+const R=d.紀錄.filter(r=>r.交易日<c.交易日||r.名單.some(z=>z.結果!=null)).slice().reverse();if(!R.length)$('hist').append(el('p','還沒有完成的交易日。','empty'));else table($('hist'),['交易日','股票','進場','出場','結果'],R.flatMap(r=>r.名單.length?r.名單.map(z=>[r.交易日,z.代號+' '+z.名稱,z.進??'—',z.出??'—',z.結果==null?(z.備註||'待結算（收盤後更新）'):el('span',pct(z.結果)+(z.備註?'（'+z.備註+'）':''),z.結果>0?'win':'loss')]):[[r.交易日,'沒有符合','—','—','—']]))
 }).catch(()=>{$('meta').textContent='名單讀取失敗，請重新整理。'})
 </script></body></html>

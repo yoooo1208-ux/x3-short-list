@@ -30,6 +30,34 @@ def table(j, ymd, n):
         if len(t.get('data') or []) >= n and re.search('代號', ''.join(t.get('fields') or [])): return t['data']
     return []
 
+def mis(ymd, codes, stl):
+    """期交所即時報價站的日盤收盤行情：{代號: [量,開,高,低,收]}，下午就有。它的量不含價差單，要加回價差單量才等於官方日檔（2026-12-29 核對 250 檔，價格全同；CCF、CDF 另含盤後量）。"""
+    def q(st):
+        for i in range(3):
+            try:
+                time.sleep(1.5); r = S.post('https://mis.taifex.com.tw/futures/api/getQuoteList', json={'MarketType': '0', 'SymbolType': st, 'KindID': '4', 'CID': '', 'ExpireMonth': '', 'RowSize': '全部', 'PageNo': '', 'SortColumn': '', 'AscDesc': 'A'}, timeout=40); r.raise_for_status(); return r.json()['RtData']['QuoteList'] or []
+            except (requests.RequestException, ValueError, KeyError, TypeError) as e: err = e; time.sleep(5 * (i + 1))
+        print('即時報價失敗', st, type(err).__name__); return []
+    A, B = q('F'), q('FS'); inv = {k: c for c, k in codes.items()}
+    if len(A) < 800 or len(B) < 300 or any(x.get('CDate') != ymd for x in A): print('即時報價不能用', len(A), len(B), {x.get('CDate') for x in A}); return {}
+    def month(s): y = int(ymd[:4]) // 10 * 10 + int(s[1]); return (y + 10 if y < int(ymd[:4]) else y) * 100 + ord(s[0]) - 64
+    F, sp = {}, {}
+    for x in B:
+        m = re.fullmatch(r'([A-Z]{2}F)([A-L]\d)/([A-L]\d)-F', x['SymbolID'])
+        if m:
+            for k in m.groups()[1:]: sp[m[1], k] = sp.get((m[1], k), 0) + (num(x['CTotalVolume']) or 0)
+    for x in A:
+        m = re.fullmatch(r'([A-Z]{2}F)([A-L]\d)-F', x['SymbolID'])
+        if not m or m[1] not in inv or stl and month(m[2]) == int(ymd[:6]): continue
+        if m[1] not in F or month(m[2]) < F[m[1]][0]: F[m[1]] = [month(m[2]), (num(x['CTotalVolume']) or 0) + sp.get((m[1], m[2]), 0), *[num(x[k]) or None for k in ('COpenPrice', 'CHighPrice', 'CLowPrice', 'CLastPrice')]]
+    if len(F) < 100 or sum(v[1] for v in F.values()) < 10000: print('即時報價筆數或成交量太少', len(F)); return {}
+    return {inv[k]: v[1:] for k, v in F.items()}
+def fut(day): return '股期' in day['ok'] or bool(day.get('快'))   # 有官方日檔，或當天先用即時報價
+def check(quick, day):
+    """官方日檔出來後，核對昨晚用的即時報價"""
+    k = [c for c in quick if c in day['f'] and quick[c][1] and quick[c][4]]
+    return {'檔數': len(k), '價格不同': [c for c in k if quick[c][1:] != day['f'][c][1:]], '量判定不同': [c for c in quick if c in day['f'] and (quick[c][0] >= 100) != ((day['f'][c][0] or 0) >= 100)]}
+
 def exref(ymd):
     """當天除權息參考價"""
     s = f'{ymd[:4]}/{ymd[4:6]}/{ymd[6:]}'; o = {}
@@ -85,7 +113,12 @@ def fetch(ymd, day, codes, hol):
             for k, m, v, *p in rows:
                 if not re.fullmatch(r'\d{6}', m) or stl and m == ymd[:6]: continue   # 結算日看次月契約
                 if k not in F or m < F[k][0]: F[k] = [m, num(v) or 0, *map(num, p)]
-            if F.get('TX') and F['TX'][1] > 1000: day['f'] = {c: F[k][1:] for c, k in codes.items() if k in F}; ok.add('股期')
+            if F.get('TX') and F['TX'][1] > 1000:
+                old = day['f'] if day.pop('快', None) else None; day['f'] = {c: F[k][1:] for c, k in codes.items() if k in F}; ok.add('股期')
+                if old: day['核對'] = check(old, day); print('即時報價核對', ymd, day['核對'])
+            elif not day.get('快') and ymd == dt.datetime.now(TW).strftime('%Y%m%d') and dt.datetime.now(TW).hour >= 14:
+                f = mis(ymd, codes, stl)
+                if f: day['f'], day['快'] = f, True; print('股期先用即時報價', len(f), '檔')
     with ThreadPoolExecutor(3) as ex_: [f.result() for f in (ex_.submit(lambda: (tpex(), rest('櫃'))), ex_.submit(rest, '市'), ex_.submit(taifex))]   # 同一網站依序，不同網站同時
     day['ok'] = [p for p in PARTS if p in ok]; return True
 
@@ -113,11 +146,11 @@ def tick(p): return .01 if p < 10 else .05 if p < 50 else .1 if p < 100 else .5 
 def ready(hist, ymd):
     """當天股價齊、前 4 天全部齊，才能算名單"""
     ds = sorted(k for k in hist if k <= ymd)[-5:]; P = {'價_市', '價_櫃'}
-    return len(ds) == 5 and P <= set(hist[ymd]['ok']) and all(P | {'股期'} <= set(hist[d]['ok']) for d in ds[:-1])
+    return len(ds) == 5 and P <= set(hist[ymd]['ok']) and all(P <= set(hist[d]['ok']) and fut(hist[d]) for d in ds[:-1])
 def pick(hist, ymd):
     """回傳 (符合六條的股票, 每關剩餘檔數)。資料未公布的條件值為 None＝待公布。"""
     ds = sorted(k for k in hist if k <= ymd)[-5:]; T = hist[ymd]; n = [0] * 7; L = []
-    nof = '股期' not in T['ok']   # 當天股期量隔天早上才公布：先用前 4 天的量代替
+    nof = not fut(T)   # 當天股期量還拿不到：先用前 4 天的量代替
     for c, x in T['s'].items():
         if any(x.get(k) is None for k in 'ohlcv') or x['c'] < 10 or x['v'] <= 0: continue
         fv = [(hist[d]['f'].get(c) or [0])[0] for d in (ds[:-1] if nof else ds)]
@@ -140,16 +173,19 @@ def settle_results(rec, hist):
     ds = sorted(hist)
     for r in rec:
         d = r['交易日'].replace('-', '')
-        if d not in hist or '股期' not in hist[d]['ok']: continue
+        if d not in hist or not fut(hist[d]): continue
+        if r.pop('即時', None) and '股期' in hist[d]['ok']:   # 昨晚用即時報價算的，官方日檔出來後重算一次
+            for s in r['名單']: [s.pop(k, None) for k in ('進', '出', '結果', '備註')]
+        if hist[d].get('快'): r['即時'] = True
         for s in r['名單']:
             if s.get('結果') is not None or s.get('備註') == '開盤跌停，不進場': continue
             f = hist[d]['f'].get(s['代號'])
-            if not f or not f[1] or not f[4]: s['備註'] = '沒有成交'; continue
+            if not f or not f[1] or not f[2] or not f[4]: s['備註'] = '沒有成交'; continue
             o, c = f[1], f[4]; ref = s['收盤']; e = (hist[d].get('ex') or {}).get(s['代號'])
             if e and e[1]: ref = e[1]
             if o / ref - 1 <= -.095: s['備註'] = '開盤跌停，不進場'; continue
             if c >= f[2] and c / ref - 1 >= .09:
-                nx = [k for k in ds if k > d and '股期' in hist[k]['ok']]; g = nx and hist[nx[0]]['f'].get(s['代號'])
+                nx = [k for k in ds if k > d and fut(hist[k])]; g = nx and hist[nx[0]]['f'].get(s['代號'])
                 if not g or not g[1]: s['備註'] = '鎖漲停，待隔日回補'; continue
                 c = g[1]; s['備註'] = '鎖漲停，隔日開盤回補'
             s['進'], s['出'] = o, c; s['結果'] = round((1 - c / o) * 100 - .004 - 40 / (o * 2000) * 100 - tick(o) / o * 100, 2)
@@ -158,7 +194,7 @@ def settle_results(rec, hist):
 def main():
     test = sys.argv[1] if len(sys.argv) > 1 else None; now = dt.datetime.now(TW); today = dt.datetime.strptime(test, '%Y%m%d').date() if test else now.date()
     hp = os.path.join(H, 'data', 'hist_test.json') if test else HIST; hist = json.load(open(hp, encoding='utf-8')) if os.path.exists(hp) else {}; out = json.load(open(OUT, encoding='utf-8')) if os.path.exists(OUT) else {'紀錄': []}
-    if not test and out.get('目前', {}).get('資料日') == today.isoformat() and out['目前']['狀態'] in ('確定', '休息'): print('今天已更新完成'); return
+    if not test and out.get('目前', {}).get('資料日') == today.isoformat() and out['目前']['狀態'] in ('確定', '休息') and not out['目前'].get('缺'): print('今天已更新完成'); return
     hol, codes = holidays(), stock_futures()
     if len(codes) < 100: raise SystemExit('抓不到股期標的清單')
     d, need, closed = today, [], set()
@@ -174,15 +210,15 @@ def main():
                 print(y, '沒有收盤資料'); (y < today.strftime('%Y%m%d') or now.hour >= 18) and day.get('無資料') and closed.add(y)
     full = [k for k in hist if k <= today.strftime('%Y%m%d') and ready(hist, k)]
     if not full: raise SystemExit(f"沒有任何一天的資料足夠算名單：{ {k: v['ok'] for k, v in hist.items()} }")
-    ymd = max(full); miss = [p for p in PARTS if p not in hist[ymd]['ok']]; T = dt.datetime.strptime(ymd, '%Y%m%d').date(); nd = next_day(T, hol)
+    ymd = max(full); miss = [p for p in PARTS if p not in hist[ymd]['ok'] and not (p == '股期' and hist[ymd].get('快'))]; T = dt.datetime.strptime(ymd, '%Y%m%d').date(); nd = next_day(T, hol)
     while nd.strftime('%Y%m%d') in closed: nd = next_day(nd, hol)   # 臨時休市（例如颱風）：往後順延
     L, n = pick(hist, ymd); st = settle(nd, hol); state = '休息' if st else '暫定' if miss else '確定'
     if state:
-        cur = {'資料日': T.isoformat(), '交易日': nd.isoformat(), '狀態': state, '缺': sorted({'股期量' if p == '股期' else p[:2] for p in miss}), '名單': [] if st else [dict(z) for z in L[:5]], '候補': [] if st else L[5:], '關卡': n, '結算日': st}
+        cur = {'資料日': T.isoformat(), '交易日': nd.isoformat(), '狀態': state, '缺': sorted({'股期量' if p == '股期' else p[:2] for p in miss}), '名單': [] if st else [dict(z) for z in L[:5]], '候補': [] if st else L[5:], '關卡': n, '結算日': st, '即時': bool(hist[ymd].get('快'))}
         out['目前'] = cur; rec = [r for r in out['紀錄'] if r['交易日'] != cur['交易日']]
         if state == '確定': rec.append({'資料日': cur['資料日'], '交易日': cur['交易日'], '名單': [dict(z) for z in L[:5]]})
         out['紀錄'] = sorted(rec, key=lambda r: r['交易日'])
-    settle_results(out['紀錄'], hist); out['更新'] = now.strftime('%Y-%m-%d %H:%M')
+    settle_results(out['紀錄'], hist); ck = [k for k in sorted(hist) if hist[k].get('核對')]; ck and out.update(核對={'日': ck[-1], **hist[ck[-1]]['核對']}); out['更新'] = now.strftime('%Y-%m-%d %H:%M')
     print('資料日', ymd, '交易日', nd, '狀態', state, '缺', miss, '關卡', n); [print('  ', z) for z in L]
     if test: json.dump(hist, open(os.path.join(H, 'data', 'hist_test.json'), 'w', encoding='utf-8'), ensure_ascii=False); return
     hist = {k: hist[k] for k in sorted(hist)[-12:]}
