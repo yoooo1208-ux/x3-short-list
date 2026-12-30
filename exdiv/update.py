@@ -37,7 +37,8 @@ def judge(e, close, amt, vol):
     elif not e['息'] / close > CUT: bad.append('殖利率不夠')
     if vol is None: bad.append('沒有股期')
     elif vol < MINV: bad.append('股期量不足')
-    if amt is None: bad.append('均額不足20天')
+    if vol is None: pass   # 沒股期已經不能做，不再看成交金額（舊資料也沒留）
+    elif amt is None: bad.append('均額不足20天')
     elif amt < MINA: bad.append('成交金額太少')
     return bad
 def net(o, p): return -(p / o - 1) * 100 - .004 - 50 / (o * 2000) * 100 - tick(o) / o * 100
@@ -198,7 +199,7 @@ def main():
     need_f = {e['代號'] for e in ev.values()} | {r['代號'] for r in out['紀錄'] if not r.get('結案')}
     for y in keep[:-13]: [days[y].pop(k, None) for k in ('f', 'x', '期')]
     for y in keep[:-2]:   # 瘦身：舊的日子只留有股期的股票，以及預告中或持有中的股期
-        days[y]['s'] = {c: v for c, v in days[y]['s'].items() if c in codes}
+        days[y]['s'] = {c: v for c, v in days[y]['s'].items() if c in codes or c in need_f}
         if days[y].get('f') and days[y].get('期') == '官方': days[y]['f'] = {c: v for c, v in days[y]['f'].items() if c in need_f}
     hist['休'] = sorted(hist['休'])[-20:]; os.makedirs(os.path.dirname(HIST), exist_ok=True); json.dump(hist, open(HIST, 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':')); json.dump(out, open(OUT, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
 if __name__ == '__main__': main()
