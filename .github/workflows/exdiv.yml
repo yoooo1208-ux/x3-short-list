@@ -1,0 +1,30 @@
+name: 每日更新除息放空名單
+on:
+  workflow_run:                     # X3 更新完就接著跑，X3 的整點觸發會一起帶動
+    workflows: ['每日更新 X3 名單']
+    types: [completed]
+  workflow_dispatch:                # 手動或外部觸發（cron-job.org）
+  schedule:                         # 備援，UTC；GitHub 常會晚幾個小時
+    - cron: '10 12 * * 1-5'         # 20:10
+    - cron: '55 22 * * 1-5'         # 隔天 06:55 換成官方日檔
+  push:
+    paths: [exdiv/update.py, .github/workflows/exdiv.yml]
+concurrency: x3-update              # 和 X3 排隊，避免同時提交
+permissions:
+  contents: write
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with: {ref: main}
+      - uses: actions/setup-python@v6
+        with: {python-version: '3.12'}
+      - run: pip install requests
+      - run: python exdiv/update.py
+      - run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add exdiv/data
+          git diff --cached --quiet || (git commit -m "更新除息名單" && git pull --rebase && git push)
