@@ -12,7 +12,9 @@ td b{font-size:1.05rem}.win{color:var(--win)}.loss{color:var(--loss)}.empty{padd
 footer{color:var(--sub);font-size:.85rem;margin-top:44px;border-top:1px solid var(--line);padding-top:14px}
 
 .tag{font-size:.82rem;color:var(--sub)}.ok{font-weight:700;color:var(--key)}details{margin:14px 0}summary{cursor:pointer;color:var(--key);padding:6px 0}ol,ul{padding-left:1.4em}li{margin:4px 0}
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin:0 0 24px}.tabs a{padding:10px 18px;color:var(--sub);text-decoration:none;border-bottom:3px solid transparent;margin-bottom:-1px;white-space:nowrap}.tabs a:hover{color:var(--ink)}.tabs a[aria-current]{color:var(--key);border-color:var(--key);font-weight:700}
 </style></head><body><main>
+<nav class="tabs" aria-label="策略"><a href="../">X3 當沖放空</a><a href="./" aria-current="page">除息放空（留倉）</a></nav>
 <h1 id="title">除息放空名單</h1><p class="sub" id="meta">讀取中…</p><div id="warn"></div>
 <div class="scroll" id="list"></div><p class="sub" id="why"></p>
 <p class="sub">做法：除息日 08:45 股期開盤放空，抱到第 5 個交易日後的 13:45 收盤回補。紅色為賺、綠色為賠。</p>
