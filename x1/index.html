@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>X1 除權息當沖名單</title>
+<style>
+:root{--bg:#f7f7f4;--card:#fff;--ink:#14140f;--sub:#5b5a55;--line:#dfded7;--key:#1f5fae;--win:#b3261e;--loss:#18713f;--warn:#8a5300;--warnbg:#fff4dd}
+@media(prefers-color-scheme:dark){:root{--bg:#141412;--card:#1e1e1b;--ink:#f1f0ea;--sub:#aeada5;--line:#36352f;--key:#8ab8f2;--win:#ff8d84;--loss:#6fce98;--warn:#f3c36b;--warnbg:#33290f}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.7 "Noto Sans TC","Microsoft JhengHei",system-ui,sans-serif}
+main{max-width:920px;margin:0 auto;padding:28px 16px 64px}h1{font-size:1.75rem;line-height:1.3;margin:0}h2{font-size:1.25rem;margin:40px 0 10px;line-height:1.4}h3{font-size:1.05rem;margin:26px 0 8px}
+.sub{color:var(--sub);font-size:.92rem;margin:4px 0}.state{font-weight:700}.note{background:var(--warnbg);color:var(--warn);padding:10px 14px;border-radius:8px;margin:14px 0}
+.scroll{overflow-x:auto;background:var(--card);border:1px solid var(--line);border-radius:10px;margin:14px 0}table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}th,td{padding:9px 12px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}tr:last-child td{border-bottom:0}th{color:var(--sub);font-weight:500;font-size:.85rem}th:first-child,td:first-child{text-align:left}
+td b{font-size:1.05rem}.win{color:var(--win)}.loss{color:var(--loss)}.empty{padding:26px 16px;text-align:center;color:var(--sub)}
+.report{border-top:2px solid var(--line);margin-top:48px;padding-top:8px}.report table{background:var(--card);border:1px solid var(--line);margin:12px 0}.report td,.report th{white-space:normal;text-align:left}.report .scroll table{border:0;margin:0}.report img{max-width:100%;height:auto;border-radius:8px}.report h1{font-size:1.45rem;margin-top:20px}a{color:var(--key)}
+footer{color:var(--sub);font-size:.85rem;margin-top:44px;border-top:1px solid var(--line);padding-top:14px}
+.tabs{display:flex;gap:4px;overflow-x:auto;overflow-y:hidden;border-bottom:1px solid var(--line);margin:0 0 24px}.tabs a{padding:10px 14px;color:var(--sub);text-decoration:none;border-bottom:3px solid transparent;white-space:nowrap}.tabs a:hover{color:var(--ink)}.tabs a[aria-current]{color:var(--key);border-color:var(--key);font-weight:700}
+.ok{font-weight:700;color:var(--key)}details{margin:14px 0}summary{cursor:pointer;color:var(--key);padding:6px 0}
+</style></head><body><main>
+<nav class="tabs" aria-label="策略"><a href="../">X3 當沖</a><a href="./" aria-current="page">X1 除權息當沖</a><a href="../exdiv/">除息留倉</a></nav>
+<h1 id="title">X1 除權息當沖名單</h1><p class="sub" id="meta">讀取中…</p><div id="warn"></div>
+<div class="scroll" id="list"></div><p class="sub" id="why"></p>
+<p class="sub">做法：除權息日 08:45 股期開盤放空，13:45 收盤前回補。開盤跌停不進場；鎖漲停補不到，隔天開盤補。紅色為賺、綠色為賠。</p>
+<h2>近一個月有機會的標的</h2><p class="sub">有股期，而且除權息幅度已達 1% 或接近（0.9% 以上）。幅度用最新收盤價試算，最後以除權息前一天的收盤和股期量為準。</p><div class="scroll" id="near"></div>
+<details id="restbox"><summary id="restsum"></summary><div class="scroll" id="rest"></div></details>
+<h2>過去名單與結果</h2><p class="sub">從 2026-12-28 起累積，沒有名單的日子不列。報酬已扣手續費、期交稅與一檔滑價。</p><div class="scroll" id="hist"></div>
+<section class="report"><h1>X1：除權息當天放空股期</h1>
+<p><strong>一句話：</strong> 除權息日早上，搶填息的買盤常把開盤價推高，08:45 空股期，13:45 回補。</p>
+<p><strong>結論：回測有優勢，但不是全部標準都過。</strong> 三段都賺、全期間 t 4.67；反詐投資王判有優勢，但樣本外還不能排除運氣。最近（2026-08-10 起）18 個進場日平均 +1.71%。</p>
+<h2>選股條件（前一晚就能算完）</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>#</th>
+<th>條件</th>
+<th>算法</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>今天是該股的除權息日</td>
+<td>查證交所、櫃買中心的除權息預告</td>
+</tr>
+<tr>
+<td>2</td>
+<td>除權息幅度夠大</td>
+<td>（昨收 − 除權息參考價）÷ 昨收 <strong>≥ 1%</strong>，參考價含配息、配股和現金增資</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>先決條件（股票池）</strong></p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>項目</th>
+<th>條件</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>流動性</td>
+<td>該股期<strong>前一天</strong>成交量 ≥100 口，而且<strong>前 5 日平均</strong> ≥100 口</td>
+</tr>
+<tr>
+<td>契約</td>
+<td>一般股票期貨（1 口＝2,000 股），近月</td>
+</tr>
+<tr>
+<td>股價</td>
+<td>現股昨收 ≥10 元</td>
+</tr>
+<tr>
+<td>不做的日子</td>
+<td>股期結算日（每月第三個星期三）</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>排序：</strong> 一天超過 10 檔時，取前 5 日均量最大的 10 檔。</p>
+<p>例：昨收 100 元、配息 3 元，參考價 97 元，幅度 3%，符合。</p>
+<h2>進出場規則</h2>
+<ol>
+<li><strong>進場：</strong> 08:45 股期開盤放空。開盤就跌停的不做。</li>
+<li><strong>出場：</strong> 13:45 收盤前回補，鎖漲停就隔天開盤補。</li>
+<li><strong>只做除權息當天。</strong> 前 3 天到後 5 天都測過，只有當天有效。</li>
+<li><strong>停損：</strong> 沒有，也沒測過。</li>
+<li><strong>一定要用股期：</strong> 除權息日的現股會被暫停先賣後買，不能當沖放空。
+- 成本：來回手續費 40 元＋期交稅 0.004%＋滑價一檔。壓力測試改成滑價兩檔。</li>
+</ol>
+<h2>績效</h2>
+<p><img alt="X1 損益圖" src="X1.png" /></p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>期間</th>
+<th>進場天數</th>
+<th>筆數</th>
+<th>平均報酬</th>
+<th>t 值</th>
+<th>多滑一檔／高成本</th>
+<th>每筆勝率</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A 2018～2021（選參數）</td>
+<td>183</td>
+<td>345</td>
+<td>+0.72%</td>
+<td>4.02</td>
+<td>+0.49%</td>
+<td>56.5%</td>
+</tr>
+<tr>
+<td>B 2022～2024（驗證）</td>
+<td>184</td>
+<td>397</td>
+<td>+0.66%</td>
+<td>3.44</td>
+<td>+0.45%</td>
+<td>57.7%</td>
+</tr>
+<tr>
+<td>C 2025～2026/12（驗證）</td>
+<td>124</td>
+<td>252</td>
+<td>+0.36%</td>
+<td>1.07</td>
+<td>+0.14%</td>
+<td>53.6%</td>
+</tr>
+<tr>
+<td>B＋C 合併</td>
+<td>308</td>
+<td>649</td>
+<td>+0.54%</td>
+<td>3.03</td>
+<td>+0.33%</td>
+<td>56.1%</td>
+</tr>
+<tr>
+<td><strong>全期間</strong></td>
+<td>491</td>
+<td>994</td>
+<td>+0.61%</td>
+<td>4.67</td>
+<td>+0.39%</td>
+<td>56.2%</td>
+</tr>
+</tbody>
+</table></div>
+<p>平均報酬已扣成本；同一天進場的股票先平均成一筆，再對天數平均。</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>年</th>
+<th>2018</th>
+<th>2019</th>
+<th>2020</th>
+<th>2021</th>
+<th>2022</th>
+<th>2023</th>
+<th>2024</th>
+<th>2025</th>
+<th>2026</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>平均報酬</td>
+<td>+0.63%</td>
+<td>+0.09%</td>
+<td>+0.95%</td>
+<td>+1.04%</td>
+<td>+0.68%</td>
+<td>+0.82%</td>
+<td>+0.50%</td>
+<td>-0.28%</td>
+<td>+1.05%</td>
+</tr>
+<tr>
+<td>進場天數</td>
+<td>42</td>
+<td>39</td>
+<td>44</td>
+<td>58</td>
+<td>60</td>
+<td>61</td>
+<td>63</td>
+<td>64</td>
+<td>60</td>
+</tr>
+</tbody>
+</table></div>
+<p>把門檻提高到 3%，B、C 段也都是正的。</p>
+<h2>最近的交易</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>進場日</th>
+<th>股票</th>
+<th>進場價</th>
+<th>出場日</th>
+<th>出場價</th>
+<th>扣成本後</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>2026-09-08</td>
+<td>瑞昱（2379）</td>
+<td>729</td>
+<td>2026-09-08</td>
+<td>690</td>
+<td>+5.21%</td>
+</tr>
+<tr>
+<td>2026-09-09</td>
+<td>神達（3706）</td>
+<td>82.3</td>
+<td>2026-09-09</td>
+<td>81.4</td>
+<td>+0.94%</td>
+</tr>
+<tr>
+<td>2026-09-21</td>
+<td>威剛（3260）</td>
+<td>387.5</td>
+<td>2026-09-21</td>
+<td>388.5</td>
+<td>-0.40%</td>
+</tr>
+<tr>
+<td>2026-09-23</td>
+<td>興富發（2542）</td>
+<td>41.45</td>
+<td>2026-09-23</td>
+<td>39.45</td>
+<td>+4.65%</td>
+</tr>
+<tr>
+<td>2026-11-18</td>
+<td>華邦電（2344）</td>
+<td>113.5</td>
+<td>2026-11-18</td>
+<td>108</td>
+<td>+4.38%</td>
+</tr>
+<tr>
+<td>2026-11-27</td>
+<td>神達（3706）</td>
+<td>60.4</td>
+<td>2026-11-27</td>
+<td>59</td>
+<td>+2.12%</td>
+</tr>
+<tr>
+<td>2026-12-15</td>
+<td>群聯（8299）</td>
+<td>1407</td>
+<td>2026-12-15</td>
+<td>1407</td>
+<td>-0.36%</td>
+</tr>
+<tr>
+<td>2026-12-23</td>
+<td>可成（2474）</td>
+<td>192.5</td>
+<td>2026-12-23</td>
+<td>191.5</td>
+<td>+0.25%</td>
+</tr>
+</tbody>
+</table></div>
+<h2>風險</h2>
+<ul>
+<li>賺的單平均 +2.40%，賠的單平均 -2.09%；單筆中位數 +0.43%。</li>
+<li>九成的單落在 -4.48%～+5.33% 之間。</li>
+<li>最差三筆：2024-07-04 金寶（2312）-14.3%、2025-08-18 廣明（6188）-13.5%、2026-06-24 台化（1326）-12.4%。</li>
+<li>最長連續 6 個進場日虧損；累計報酬從高點最多回落 39 個百分點（以每次投入相同金額計，不是帳戶回撤）。</li>
+<li>有訊號的日子，每天中位數 1 檔，最多 10 檔。</li>
+<li><strong>2025 年是虧的</strong>，而且 C 段的 t 只有 1.07，近期效果變弱。</li>
+<li><strong>不算全新驗證：</strong> 先前的除權息研究看過類似做法在 2011～2026 年的結果。</li>
+<li><strong>旺季集中：</strong> 87% 的交易在 6～8 月，其他月份機會很少。</li>
+<li><strong>第一筆時間不一定：</strong> 開盤可能沒人成交。回測用當天第一筆成交價，等到 09:00 後才進場的結果沒有測過。</li>
+<li><strong>量很小：</strong> 抽查 16 筆，開盤第一分鐘成交量中位數 6 口。</li>
+</ul></section>
+<footer>資料來源：臺灣證券交易所、證券櫃檯買賣中心、臺灣期貨交易所。這是回測研究與自動計算結果，不是投資建議。過去績效不代表未來。</footer>
+</main><script>
+const $=i=>document.getElementById(i),el=(t,x,c)=>{const e=document.createElement(t);if(x!=null)e.textContent=x;if(c)e.className=c;return e};
+const wk=d=>'（'+'日一二三四五六'[new Date(d+'T12:00:00Z').getUTCDay()]+'）',day=d=>d+wk(d),md=d=>d.slice(5).replace('-','/')+wk(d),pct=v=>(v>0?'+':v<0?'−':'')+Math.abs(v).toFixed(2)+'%';
+function table(box,head,rows,empty){box.replaceChildren();if(!rows.length){box.append(el('p',empty,'empty'));return}const t=el('table'),h=el('tr');head.forEach(x=>h.append(el('th',x)));t.append(h);rows.forEach(r=>{const tr=el('tr');r.forEach(c=>{const td=el('td');td.append(c instanceof Node?c:document.createTextNode(c??'—'));tr.append(td)});t.append(tr)});box.append(t)}
+const nm=z=>el('b',z.代號+' '+z.名稱),dr=z=>z.幅度==null?'—':z.幅度.toFixed(2)+'%',kind=z=>({息:'配息',權:'除權',權息:'配息＋除權'})[z.類]??z.類,st=z=>z.不符.length?z.不符.join('、'):el('span','目前符合','ok');
+fetch('data/x1.json?t='+Date.now()).then(r=>{if(!r.ok)throw 0;return r.json()}).then(d=>{const c=d.目前,warn=m=>$('warn').append(el('p',m,'note'));
+$('title').textContent='X1 除權息當沖　'+day(c.交易日);document.title='X1 除權息當沖 '+c.交易日;$('meta').textContent='';$('meta').append('依 '+day(c.資料日)+' 收盤資料計算，狀態：',el('span',c.狀態,'state'),'，更新時間 '+d.更新+(c.即時?'。股期量取自期交所即時報價，隔天早上再和官方日檔核對':''));
+const now=new Date(Date.now()+8*36e5).toISOString(),td=now.slice(0,10),hr=+now.slice(11,13);if(c.交易日<td||(c.交易日===td&&hr>=14))warn('這份名單的交易日已經過了，新名單還沒產生。');(d.警告||[]).forEach(warn);
+if(c.缺量)warn('暫定名單：當天股期量還沒公布，先用前 4 天的量代替。進場前請確認狀態是「確定」。');
+table($('list'),['股票','類型','收盤','參考價','幅度','股期契約','股期量','5 日均量','一口金額'],c.名單.map(z=>[nm(z),kind(z),z.收盤,z.參考,dr(z),z.契約,z.股期量?.toLocaleString()??'待公布',z.五日均量?.toLocaleString(),'約 '+(z.參考*2000/1e4).toFixed(1)+' 萬']),c.結算日?'這天是股期結算日，依規則不做。':'這天沒有符合條件的除權息股，不做。');
+$('why').textContent=c.其他.length?'同一天除權息但不做：'+c.其他.map(z=>z.代號+' '+z.名稱+'（'+(z.幅度==null?'':'幅度 '+z.幅度+'%，')+z.不符.join('、')+'）').join('；')+'。':'這天沒有其他除權息的普通股。';
+const H=['股票','除權息日','類型','收盤','試算參考價','幅度','股期契約','5 日均量','狀態'],R=z=>[nm(z),md(z.除權息日),kind(z),z.收盤,z.參考,dr(z),z.契約,z.五日均量?.toLocaleString(),st(z)],o=c.候選.filter(z=>!z.有機會);
+table($('near'),H,c.候選.filter(z=>z.有機會).map(R),'目前沒有。');$('restsum').textContent='其他已公布除權息日、但不符合的 '+o.length+' 檔';table($('rest'),['股票','除權息日','類型','幅度','狀態'],o.map(z=>[nm(z),md(z.除權息日),kind(z),dr(z),st(z)]),'沒有。');$('restbox').hidden=!o.length;
+table($('hist'),['交易日','股票','幅度','進場','出場','結果'],d.紀錄.filter(r=>r.交易日<c.交易日||r.名單.some(z=>z.結果!=null)).reverse().flatMap(r=>r.名單.map(z=>[r.交易日,nm(z),dr(z),z.進,z.出,z.結果==null?(z.備註||'待結算（收盤後更新）'):el('span',pct(z.結果)+(z.備註?'（'+z.備註+'）':''),z.結果>0?'win':'loss')])),'還沒有完成的交易。');
+}).catch(()=>{$('meta').textContent='名單讀取失敗，請重新整理。'})
+</script></body></html>

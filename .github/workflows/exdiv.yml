@@ -1,4 +1,4 @@
-name: 每日更新除息放空名單
+name: 每日更新除息放空與 X1 名單
 on:
   workflow_run:                     # X3 更新完就接著跑，X3 的整點觸發會一起帶動
     workflows: ['每日更新 X3 名單']
@@ -8,7 +8,7 @@ on:
     - cron: '10 12 * * 1-5'         # 20:10
     - cron: '55 22 * * 1-5'         # 隔天 06:55 換成官方日檔
   push:
-    paths: [exdiv/update.py, .github/workflows/exdiv.yml]
+    paths: [exdiv/update.py, x1/update.py, .github/workflows/exdiv.yml]
 concurrency: x3-update              # 和 X3 排隊，避免同時提交
 permissions:
   contents: write
@@ -23,8 +23,11 @@ jobs:
         with: {python-version: '3.12'}
       - run: pip install requests
       - run: python exdiv/update.py
-      - run: |
+      - run: python x1/update.py       # 一邊失敗不影響另一邊
+        if: ${{ !cancelled() }}
+      - if: ${{ !cancelled() }}
+        run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add exdiv/data
-          git diff --cached --quiet || (git commit -m "更新除息名單" && git pull --rebase && git push)
+          git add exdiv/data x1/data
+          git diff --cached --quiet || (git commit -m "更新除息與 X1 名單" && git pull --rebase && git push)
